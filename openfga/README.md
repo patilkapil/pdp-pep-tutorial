@@ -47,21 +47,9 @@ fga query check user:anne redeem coupon:gold-welcome     # allowed: true
 fga query check user:anne redeem coupon:silver-welcome   # allowed: false
 ```
 
-## Optional: Playground UI
-The main instance (port 8080) has authentication on, and OpenFGA's Playground only works with authentication off. A separate local-only instance serves the UI against the same database:
-```bash
-docker compose --env-file ../.env --profile ui up -d openfga-ui
-```
-Open http://localhost:3000/playground and pick the `coupon-demo` store to see the model and tuples. Stop it with `docker compose --env-file ../.env --profile ui stop openfga-ui`.
-
-This instance has no authentication and is bound to `127.0.0.1`. Never point ngrok at it (ports 8081 and 3000). The local Playground is also known to be unreliable in some browsers; https://play.fga.dev works without a local connection.
-
 ## Model
 - `tiers` has `gold`, `silver`, `platinum` relations holding users.
 - `coupon` grants `redeem_<tier>` to a tier's members; `redeem` is true if any applies.
 
-## Expose via ngrok
-```bash
-ngrok http 8080
-```
+## Authentication
 Callers must send `Authorization: Bearer <OPENFGA_PRESHARED_KEY>`.

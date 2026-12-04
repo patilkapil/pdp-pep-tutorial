@@ -14,7 +14,7 @@ curl http://localhost:3592/_cerbos/health
 ```
 Expected output: `{"status":"SERVING"}`.
 
-Ports: HTTP `3592` (AuthZEN endpoints), gRPC `3593`. These do not clash with OpenFGA (8080, 8081, 3000).
+Ports: HTTP `3592` (AuthZEN endpoints), gRPC `3593`. These do not clash with OpenFGA (8080).
 
 ## Policy
 `policies/coupon.yaml`: `redeem` on a `coupon` is allowed only if the principal's `country` attribute is `AR`.
@@ -43,4 +43,4 @@ curl http://localhost:3592/.well-known/authzen-configuration
 Lists the evaluation and batch evaluation endpoints. Unlike OpenFGA, there is no store ID in the path.
 
 ## Security note
-Cerbos has no authentication on this API by default. Keep it on `localhost`, and do not expose it with ngrok without adding protection in front of it.
+Cerbos has no authentication on this API by default. Keep it on `localhost`, and do not expose it publicly without adding protection in front of it.

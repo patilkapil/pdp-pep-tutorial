@@ -31,39 +31,14 @@ services:
       OPENFGA_DATASTORE_URI: postgres://postgres:password@postgres:5432/openfga?sslmode=disable
       OPENFGA_AUTHN_METHOD: preshared
       OPENFGA_EXPERIMENTALS: authzen   # enables the AuthZEN endpoints (experimental)
-      OPENFGA_AUTHZEN_BASE_URL: http://localhost:8080   # published in AuthZEN discovery; use the public (ngrok) URL later
+      OPENFGA_AUTHZEN_BASE_URL: http://localhost:8080   # published in AuthZEN discovery
       OPENFGA_AUTHN_PRESHARED_KEYS: ${OPENFGA_PRESHARED_KEY:?set OPENFGA_PRESHARED_KEY in .env}
-      OPENFGA_PLAYGROUND_ENABLED: "false"   # the Playground only works with authn "none"
+      OPENFGA_PLAYGROUND_ENABLED: "false"
     depends_on:
       migrate:
         condition: service_completed_successfully
     ports:
-      - "127.0.0.1:8080:8080"   # HTTP API (this is what ngrok tunnels)
-
-  # Optional local-only instance with the Playground UI (no auth, localhost only).
-  # Start with: docker compose --profile ui up -d openfga-ui
-  # Never tunnel this one with ngrok.
-  openfga-ui:
-    profiles: ["ui"]
-    image: openfga/openfga:latest
-    command: run
-    environment:
-      OPENFGA_DATASTORE_ENGINE: postgres
-      OPENFGA_DATASTORE_URI: postgres://postgres:password@postgres:5432/openfga?sslmode=disable
-      OPENFGA_AUTHN_METHOD: none
-      OPENFGA_EXPERIMENTALS: authzen
-      OPENFGA_AUTHZEN_BASE_URL: http://localhost:8081
-      OPENFGA_PLAYGROUND_ENABLED: "true"
-      OPENFGA_PLAYGROUND_PORT: "3000"
-      OPENFGA_PLAYGROUND_ADDR: 0.0.0.0:3000   # default binds to 127.0.0.1 inside the container, unreachable via Docker
-      OPENFGA_HTTP_ADDR: 0.0.0.0:8081   # the Playground calls the API on this port
-      OPENFGA_GRPC_ADDR: 0.0.0.0:8082
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    ports:
-      - "127.0.0.1:8081:8081"
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:8080:8080"   # HTTP API
 
 volumes:
   openfga-pgdata:
