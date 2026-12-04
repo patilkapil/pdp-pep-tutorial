@@ -1,0 +1,26 @@
+model
+  schema 1.1
+
+type user
+
+type tiers
+  relations
+    define gold: [user]
+    define platinum: [user]
+    define silver: [user]
+
+type coupon
+  relations
+    # A tier can redeem a coupon only while the promotion is running (see condition below)
+    define redeem_gold: [tiers#gold with in_promotion]
+    define redeem_platinum: [tiers#platinum with in_promotion]
+    define redeem_silver: [tiers#silver with in_promotion]
+
+    # Single action for AuthZEN: "can this user redeem this coupon?"
+    define redeem: redeem_gold or redeem_platinum or redeem_silver
+
+# start_time / end_time are stored with each coupon relationship (tuples.yaml).
+# current_time arrives with every request, in the AuthZEN "context" field.
+condition in_promotion(current_time: timestamp, start_time: timestamp, end_time: timestamp) {
+  current_time >= start_time && current_time < end_time
+}

@@ -1,0 +1,36 @@
+# Who is in which tier
+- user: user:anne
+  relation: gold
+  object: tiers:loyalty
+- user: user:bob
+  relation: silver
+  object: tiers:loyalty
+- user: user:carol
+  relation: platinum
+  object: tiers:loyalty
+
+# Which tier can redeem which coupon, and when (the promotion window)
+- user: tiers:loyalty#gold
+  relation: redeem_gold
+  object: coupon:gold-welcome
+  condition:
+    name: in_promotion
+    context:
+      start_time: "2026-11-01T00:00:00Z"
+      end_time: "2026-12-31T23:59:59Z"
+- user: tiers:loyalty#silver
+  relation: redeem_silver
+  object: coupon:silver-welcome
+  condition:
+    name: in_promotion
+    context:
+      start_time: "2026-11-01T00:00:00Z"
+      end_time: "2026-12-31T23:59:59Z"
+- user: tiers:loyalty#platinum
+  relation: redeem_platinum
+  object: coupon:platinum-vip
+  condition:
+    name: in_promotion
+    context:
+      start_time: "2026-11-01T00:00:00Z"
+      end_time: "2026-12-31T23:59:59Z"

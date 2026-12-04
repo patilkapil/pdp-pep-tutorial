@@ -1,0 +1,13 @@
+# Regional rule for coupons: redemption is only allowed from Argentina.
+# (Who is entitled to the coupon is decided separately, by the OpenFGA PDP.)
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  version: default
+  resource: coupon
+  rules:
+    - actions: ["redeem"]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition:
+        match:
+          expr: request.principal.attr.country == "AR"

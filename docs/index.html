@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuthZEN: one standard way to ask any policy engine</title>
+<meta name="description" content="A simple simulation of how OpenID AuthZEN lets one app ask OpenFGA and Cerbos the same question.">
+<style>
+:root{
+  --bg:#f6f7fa; --panel:#ffffff; --text:#1b2330; --muted:#566074; --line:#cfd5e0;
+  --accent:#3b5bdb; --fga:#6741d9; --cerbos:#0b7285; --allow:#1a7f4b; --deny:#c92a2a; --fact:#b45f06;
+  --code-bg:#0f1720; --code-text:#e6edf3; --code-key:#8ecae6; --code-str:#a7e3a1; --code-bool:#ffb86b; --code-hl:rgba(255,212,59,.18);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0d1218; --panel:#161d26; --text:#e6edf3; --muted:#a3afc0; --line:#2b3544;
+    --accent:#8ea2ff; --fga:#b69cff; --cerbos:#4fd1e0; --allow:#5fd48a; --deny:#ff7b7b; --fact:#ffc861;
+    --code-bg:#090d12; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;background:rgba(127,127,127,.15);padding:.05em .35em;border-radius:4px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.hero{padding:36px 0 12px}
+h1{font-size:clamp(1.7rem,3.6vw,2.5rem);line-height:1.15;margin:0 0 10px}
+h2{font-size:1.45rem;margin:0 0 6px}
+h3{font-size:1.05rem;margin:0 0 6px}
+.lede{font-size:1.1rem;color:var(--muted);max-width:none;margin:0}
+section{margin:44px 0}
+.sub{color:var(--muted);margin:0 0 16px;max-width:75ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card p{margin:6px 0}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:18px 0 14px}
+.scenes{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:inherit}
+.btn,.scene{border:1px solid var(--line);background:var(--panel);padding:8px 14px;border-radius:999px;cursor:pointer}
+.btn:hover,.scene:hover{border-color:var(--accent)}
+.scene[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn:disabled{opacity:.45;cursor:default}
+.speed{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:.92rem}
+select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.what{margin:0 0 4px;padding:10px 14px;border-left:5px solid var(--accent);background:var(--panel);border-radius:8px}
+
+/* stage */
+.stage{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:920px){.stage{grid-template-columns:minmax(0,1fr)}}
+.diagram{padding:8px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.t-title{font-size:15px;font-weight:700}
+.t-sub{font-size:12px;fill:var(--muted)}
+.badge{font-size:13px;font-weight:700}
+.node rect{fill:var(--panel);stroke:var(--line);stroke-width:2.5;transition:stroke .2s,stroke-width .2s,opacity .3s}
+.node.fga rect{stroke:var(--fga)} .node.cerbos rect{stroke:var(--cerbos)} .node.pep rect{stroke:var(--accent)} .node.attrs rect{stroke:var(--fact)}
+.node.active rect{stroke-width:5}
+.node.dim{opacity:.35}
+.node.allow rect{stroke:var(--allow);stroke-width:5} .node.deny rect{stroke:var(--deny);stroke-width:5}
+.badge.allow{fill:var(--allow)} .badge.deny{fill:var(--deny)} .badge.skip{fill:var(--muted)}
+.edge{stroke:var(--line);stroke-width:3;stroke-linecap:round}
+.edge.used{stroke:var(--accent)}
+.plus{cursor:pointer} .plus .hit{display:none;fill:transparent;stroke:none}
+.plus circle{fill:var(--panel);stroke:var(--accent);stroke-width:2}
+.plus text{fill:var(--accent);font-size:17px;font-weight:700}
+.plus:hover circle,.plus:focus-visible circle{fill:var(--accent)} .plus:hover text,.plus:focus-visible text{fill:#fff}
+.plus:focus-visible{outline:none} .plus:focus-visible circle{stroke-width:4}
+.packet rect{stroke:rgba(0,0,0,.25);stroke-width:1} .packet text{fill:#fff;font-size:12px;font-weight:600;text-anchor:middle}
+.packet.req rect{fill:#3b5bdb} .packet.fact rect{fill:#b45f06} .packet.disc rect{fill:#566074}
+.packet.allow rect{fill:#1a7f4b} .packet.deny rect{fill:#c92a2a}
+
+/* step chips (sit above the diagram) */
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 4px 10px}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px 4px 4px;cursor:pointer;font-size:.88rem}
+.chip:hover{border-color:var(--accent)}
+.chip .num{width:22px;height:22px;border-radius:50%;background:var(--line);color:var(--text);display:grid;place-items:center;font-weight:700;font-size:.78rem}
+.chip.current{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.chip.current .num{background:var(--accent);color:#fff}
+
+/* side panel */
+.panel h3{margin-bottom:4px}
+.caption{font-weight:600;margin:0 0 8px}
+.more p{margin:6px 0;color:var(--muted)}
+pre{margin:0;background:var(--code-bg);color:var(--code-text);padding:12px 14px;border-radius:10px;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre .k{color:var(--code-key)} pre .s{color:var(--code-str)} pre .b{color:var(--code-bool)}
+pre .hl{display:inline-block;width:100%;background:var(--code-hl)}
+.http{font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);margin:0 0 8px;word-break:break-all}
+.ptitle{font-weight:600;margin:12px 0 6px}
+
+.dev h3{margin:18px 0 4px}.dev h3:first-child{margin-top:0}.dev p{margin:4px 0}.bul{margin:6px 0;padding-left:20px}.bul li{margin:4px 0}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+.two .card h3{margin-bottom:8px}
+.ok::before{content:"✓ ";color:var(--allow);font-weight:700}
+.no::before{content:"✗ ";color:var(--deny);font-weight:700}
+.list{list-style:none;padding:0;margin:0}.list li{margin:6px 0}
+#p-more ul.list{list-style:disc;padding-left:20px}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+pre.run{white-space:pre-wrap}
+.bd rect{fill:var(--panel);stroke:var(--line);stroke-width:2}
+.bd .dash{stroke-dasharray:6 5}
+.bd .authzen rect{stroke:var(--accent);stroke-width:3}
+.bd line{stroke:var(--line);stroke-width:2}
+.bd-m{display:none}
+footer{margin:50px 0 40px;color:var(--muted);font-size:.92rem;border-top:1px solid var(--line);padding-top:18px}
+
+/* dialog */
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:0;max-width:min(640px,92vw);width:100%}
+dialog::backdrop{background:rgba(5,10,18,.55)}
+dialog article{padding:20px 22px 22px}
+dialog header{display:flex;gap:12px;align-items:start;justify-content:space-between}
+dialog h2{margin:0 0 6px}
+.close{border:1px solid var(--line);background:var(--panel);border-radius:50%;width:36px;height:36px;font-size:1.3rem;cursor:pointer;flex:none}
+dialog p{margin:8px 0}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* larger screens: slightly bigger diagram text */
+@media (min-width:641px){
+  .t-title{font-size:16.5px} .t-sub{font-size:13.5px} .badge{font-size:16px} .packet text{font-size:15px}
+}
+/* tablets and phones */
+@media (max-width:920px){
+  .btn,.scene,select{min-height:44px}
+  .chip{min-height:40px}
+}
+@media (max-width:640px){
+  .wrap{padding:0 14px}
+  section{margin:32px 0}
+  .scenes{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .scene{border-radius:14px;text-align:left;line-height:1.25}
+  .chips{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:8px}
+  .chip{padding:3px;flex:none}
+  .chip .lbl{display:none}
+  .chip .num{width:34px;height:34px;font-size:.9rem}
+  pre{font-size:12px}
+  .t-title{font-size:17px} .t-sub{font-size:16px} .badge{font-size:17px}
+  .plus text{font-size:20px} .plus .hit{display:inline}
+  .packet text{font-size:17px}
+  svg.bd-d{display:none} svg.bd-m{display:block}
+  dialog article{padding:16px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>AuthZEN: one standard way to ask any policy engine</h1>
+  <p class="lede">A simple simulation of <strong>OpenID AuthZEN</strong>, the standard API for authorization requests between an application and a policy decision point (PDP). Every request carries a subject, an action, a resource and optional context, and every response is a boolean decision, so a single client works with any AuthZEN-compliant PDP.</p>
+</header>
+
+<section aria-labelledby="roles-h" style="margin-top:22px">
+  <h2 id="roles-h">Two terms before we start</h2>
+  <div class="card">
+    <p>Every time an app or agent asks "is this person allowed to do this?", two parts are involved:</p>
+    <ul class="list">
+      <li><strong>PEP (Policy Enforcement Point)</strong> is the part that <em>asks and enforces</em>. It sits in your app, gateway or agent. It does not decide anything. It asks, then lets the request through or blocks it.</li>
+      <li><strong>PDP (Policy Decision Point)</strong> is the part that <em>decides</em>. It holds the rules and answers allow or deny. OpenFGA and Cerbos are PDPs.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="story-h" style="margin-top:22px">
+  <h2 id="story-h">The story we will follow</h2>
+  <div class="card">
+    <p><strong>Acme Rewards</strong> is a pretend loyalty program. Members can redeem coupons. Two different teams own two different rules:</p>
+    <ul class="list">
+      <li><strong>Marketing</strong> decides <em>who</em> gets a coupon and <em>when</em> the promotion runs. Example: "gold members can redeem <code>gold-welcome</code> until 31 Dec 2026". This rule lives in <strong>OpenFGA</strong>.</li>
+      <li><strong>Compliance</strong> decides <em>where</em> a coupon may be redeemed. Example: "only from Argentina". This rule lives in <strong>Cerbos</strong>.</li>
+    </ul>
+    <p>Our users: <strong>Anne</strong> is a gold member. <strong>Bob</strong> is a silver member.</p>
+    <p>The <strong>redemption service</strong> must check <em>both</em> rules before it hands over a coupon. Without AuthZEN it would learn two different APIs. With AuthZEN it asks both engines the same question.</p>
+  </div>
+</section>
+
+<section aria-labelledby="live-h" style="margin-top:34px">
+  <h2 id="live-h">Watch it happen</h2>
+  <p class="sub" style="max-width:none">Pick a situation. Each time, the redemption service (the PEP) sends the same AuthZEN request to two engines (PDPs), OpenFGA and Cerbos. Only the facts change, and so does the answer.</p>
+
+  <div class="controls" role="group" aria-label="Choose a scenario" style="margin-bottom:8px">
+    <div class="scenes" id="scenes"></div>
+  </div>
+  <p class="what" id="what" aria-live="polite"></p>
+
+  <div class="controls">
+    <button class="btn" id="back" type="button">◀ Back</button>
+    <button class="btn primary" id="play" type="button">▶ Play</button>
+    <button class="btn" id="next" type="button">Next ▶</button>
+    <button class="btn" id="restart" type="button">↺ Restart</button>
+    <label class="speed">Speed
+      <select id="speed"><option value="0.5" selected>0.5×</option><option value="1">1×</option><option value="2">2×</option></select>
+    </label>
+  </div>
+
+  <div class="stage">
+    <div class="card diagram">
+      <div class="chips" id="chips" role="group" aria-label="Steps"></div>
+      <svg viewBox="5 30 870 470" role="img" aria-label="Diagram: a caller sends a request to the PEP. The PEP gathers facts, asks two policy decision points, OpenFGA and Cerbos, and enforces the result.">
+        <line class="edge" id="e-client-pep"  x1="170" y1="260" x2="270" y2="260"/>
+        <line class="edge" id="e-attrs-pep"   x1="355" y1="120" x2="355" y2="215"/>
+        <line class="edge" id="e-pep-fga"     x1="440" y1="240" x2="640" y2="100"/>
+        <line class="edge" id="e-pep-cerbos"  x1="440" y1="280" x2="640" y2="440"/>
+        <line class="edge" id="e-pep-outcome" x1="355" y1="305" x2="355" y2="410"/>
+
+        <g class="node client" id="n-client">
+          <rect x="20" y="215" width="150" height="90" rx="14"/>
+          <text class="t-title" x="95" y="252" text-anchor="middle">Caller</text>
+          <text class="t-sub" x="95" y="274" text-anchor="middle" data-m="app · AI agent">person · app · AI agent</text>
+          <g class="plus" data-modal="client" role="button" tabindex="0" aria-label="Learn more: the caller"><circle class="hit" cx="158" cy="227" r="22"/><circle cx="158" cy="227" r="12"/><text x="158" y="233" text-anchor="middle">+</text></g>
+        </g>
+        <g class="node attrs" id="n-attrs">
+          <rect x="270" y="40" width="170" height="80" rx="14"/>
+          <text class="t-title" x="344" y="72" text-anchor="middle">Attribute sources</text>
+          <text class="t-sub" x="355" y="94" text-anchor="middle">token · IP · profile</text>
+          <g class="plus" data-modal="attrs" role="button" tabindex="0" aria-label="Learn more: where facts come from"><circle class="hit" cx="428" cy="52" r="22"/><circle cx="428" cy="52" r="12"/><text x="428" y="58" text-anchor="middle">+</text></g>
+        </g>
+        <g class="node pep" id="n-pep">
+          <rect x="270" y="215" width="170" height="90" rx="14"/>
+          <text class="t-title" x="355" y="250" text-anchor="middle">PEP</text>
+          <text class="t-sub" x="355" y="271" text-anchor="middle">redemption service</text>
+          <text class="t-sub" x="355" y="290" text-anchor="middle">asks, then enforces</text>
+          <g class="plus" data-modal="pep" role="button" tabindex="0" aria-label="Learn more: the policy enforcement point"><circle class="hit" cx="428" cy="227" r="22"/><circle cx="428" cy="227" r="12"/><text x="428" y="233" text-anchor="middle">+</text></g>
+        </g>
+        <g class="node fga" id="n-fga">
+          <rect x="640" y="50" width="220" height="100" rx="14"/>
+          <text class="t-title" x="750" y="82" text-anchor="middle">PDP 1 · OpenFGA</text>
+          <text class="t-sub" x="750" y="104" text-anchor="middle" data-m="who is entitled">who is entitled · promo window</text>
+          <text class="badge" id="b-fga" x="750" y="132" text-anchor="middle"></text>
+          <g class="plus" data-modal="fga" role="button" tabindex="0" aria-label="Learn more: OpenFGA"><circle class="hit" cx="848" cy="62" r="22"/><circle cx="848" cy="62" r="12"/><text x="848" y="68" text-anchor="middle">+</text></g>
+        </g>
+        <g class="node cerbos" id="n-cerbos">
+          <rect x="640" y="390" width="220" height="100" rx="14"/>
+          <text class="t-title" x="750" y="422" text-anchor="middle">PDP 2 · Cerbos</text>
+          <text class="t-sub" x="750" y="444" text-anchor="middle" data-m="which region">where it can be redeemed</text>
+          <text class="badge" id="b-cerbos" x="750" y="472" text-anchor="middle"></text>
+          <g class="plus" data-modal="cerbos" role="button" tabindex="0" aria-label="Learn more: Cerbos"><circle class="hit" cx="848" cy="402" r="22"/><circle cx="848" cy="402" r="12"/><text x="848" y="408" text-anchor="middle">+</text></g>
+        </g>
+        <g class="node outcome" id="n-outcome">
+          <rect x="270" y="410" width="170" height="80" rx="14"/>
+          <text class="t-title" x="355" y="442" text-anchor="middle">Enforcement</text>
+          <text class="badge" id="b-outcome" x="355" y="468" text-anchor="middle"></text>
+          <g class="plus" data-modal="outcome" role="button" tabindex="0" aria-label="Learn more: enforcement"><circle class="hit" cx="428" cy="422" r="22"/><circle cx="428" cy="422" r="12"/><text x="428" y="428" text-anchor="middle">+</text></g>
+        </g>
+        <g id="packets"></g>
+      </svg>
+    </div>
+
+    <div class="card panel" aria-live="polite">
+      <h3 id="p-step"></h3>
+      <p class="caption" id="p-caption"></p>
+      <div class="more" id="p-more"></div>
+      <p class="ptitle" id="p-title"></p>
+      <p class="http" id="p-http" hidden></p>
+      <pre id="p-json" tabindex="0" aria-label="Message contents"></pre>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="why-h">
+  <h2 id="why-h">Why does AuthZEN help, and how?</h2>
+  <div class="two">
+    <div class="card"><h3>What goes wrong without it</h3>
+      <p>Every policy engine invented its own way to ask "is this allowed?". If your app talks to three engines, you write three clients, three sets of tests, and you are stuck with them when you want to switch.</p>
+    </div>
+    <div class="card"><h3>What AuthZEN changes</h3>
+      <p>AuthZEN says every question has the same parts: <code>subject</code> (who), <code>action</code> (what they want to do), <code>resource</code> (on what), and an optional <code>context</code> (the situation). The answer is a simple <code>true</code> or <code>false</code>. You write the client once. In the demo above, the PEP sent the same request to OpenFGA and to Cerbos, and only added the country for Cerbos.</p>
+    </div>
+  </div>
+  <div class="two" style="margin-top:14px">
+    <div class="card"><h3>What AuthZEN standardises</h3>
+      <ul class="list">
+        <li class="ok">The shape of the question: subject, action, resource, context</li>
+        <li class="ok">The shape of the answer: <code>decision</code> true or false (a "no" is still HTTP 200)</li>
+        <li class="ok">Where to find a PDP's endpoints (the discovery document)</li>
+        <li class="ok">Beyond a single check: <strong>Access Evaluations</strong> (several checks in one call) and <strong>Search</strong> (which subjects, resources or actions are allowed). Optional for a PDP</li>
+      </ul></div>
+    <div class="card"><h3>What it does not</h3>
+      <ul class="list">
+        <li class="no">Which attributes each engine reads. OpenFGA used <code>context</code> for the time. Cerbos reads <code>subject.properties</code></li>
+        <li class="no">What each engine already stores. OpenFGA knew Anne's tier. Cerbos had to be told</li>
+        <li class="no">How you write policies. Each engine keeps its own language</li>
+        <li class="no">How the PEP logs in to the PDP</li>
+      </ul></div>
+  </div>
+</section>
+
+<section aria-labelledby="place-h">
+  <h2 id="place-h">Same pattern, different places</h2>
+  <p class="sub">The PEP in this demo is a local Python script, but a PEP can live anywhere you can stop and ask before acting. The question stays the same shape. Here is how it fits together:</p>
+  <div class="card">
+    <svg class="bd bd-d" viewBox="0 0 1000 330" role="img" aria-label="Block diagram: four kinds of PEP on the left all send the same AuthZEN request to any PDP on the right: OpenFGA, Cerbos or another.">
+      <g>
+        <rect x="20" y="40" width="270" height="52" rx="10"/><text class="t-title" x="155" y="71" text-anchor="middle">Local script</text>
+        <rect x="20" y="106" width="270" height="52" rx="10"/><text class="t-title" x="155" y="137" text-anchor="middle">API Gateway</text>
+        <rect x="20" y="172" width="270" height="52" rx="10"/><text class="t-title" x="155" y="203" text-anchor="middle">MCP server / MCP gateway</text>
+        <rect x="20" y="238" width="270" height="52" rx="10"/><text class="t-title" x="155" y="269" text-anchor="middle">Service middleware</text>
+      </g>
+      <text class="t-sub" x="155" y="25" text-anchor="middle">PEPs</text>
+      <g class="authzen">
+        <rect x="390" y="105" width="220" height="120" rx="14"/>
+        <text class="t-title" x="500" y="150" text-anchor="middle">AuthZEN</text>
+        <text class="t-sub" x="500" y="173" text-anchor="middle">same request in</text>
+        <text class="t-sub" x="500" y="192" text-anchor="middle">true / false out</text>
+      </g>
+      <g>
+        <rect x="710" y="40" width="270" height="56" rx="10" style="stroke:var(--fga)"/><text class="t-title" x="845" y="73" text-anchor="middle">OpenFGA</text>
+        <rect x="710" y="137" width="270" height="56" rx="10" style="stroke:var(--cerbos)"/><text class="t-title" x="845" y="170" text-anchor="middle">Cerbos</text>
+        <rect x="710" y="234" width="270" height="56" rx="10"/><text class="t-title" x="845" y="267" text-anchor="middle">Any other AuthZEN PDP</text>
+      </g>
+      <text class="t-sub" x="845" y="25" text-anchor="middle">PDPs</text>
+      <g>
+        <line x1="290" y1="66" x2="390" y2="165"/><line x1="290" y1="132" x2="390" y2="165"/><line x1="290" y1="198" x2="390" y2="165"/><line x1="290" y1="264" x2="390" y2="165"/>
+        <line x1="610" y1="165" x2="710" y2="68"/><line x1="610" y1="165" x2="710" y2="165"/><line x1="610" y1="165" x2="710" y2="262"/>
+      </g>
+    </svg>
+    <svg class="bd bd-m" viewBox="0 0 400 330" role="img" aria-label="Block diagram: four kinds of PEP on the left all send the same AuthZEN request to any PDP on the right: OpenFGA, Cerbos or another.">
+      <text class="t-sub" x="67" y="18" text-anchor="middle">PEPs</text>
+      <text class="t-sub" x="333" y="18" text-anchor="middle">PDPs</text>
+      <g>
+        <rect x="4" y="30" width="126" height="56" rx="10"/><text class="t-title" x="67" y="64" text-anchor="middle">Local script</text>
+        <rect x="4" y="100" width="126" height="56" rx="10"/><text class="t-title" x="67" y="134" text-anchor="middle">API Gateway</text>
+        <rect x="4" y="170" width="126" height="56" rx="10"/><text class="t-title" x="67" y="193" text-anchor="middle">MCP server /</text><text class="t-title" x="67" y="214" text-anchor="middle">MCP gateway</text>
+        <rect x="4" y="240" width="126" height="56" rx="10"/><text class="t-title" x="67" y="263" text-anchor="middle">Service</text><text class="t-title" x="67" y="284" text-anchor="middle">middleware</text>
+      </g>
+      <g class="authzen">
+        <rect x="145" y="108" width="110" height="110" rx="14"/>
+        <text class="t-title" x="200" y="150" text-anchor="middle">AuthZEN</text>
+        <text class="t-sub" x="200" y="174" text-anchor="middle">same request</text>
+        <text class="t-sub" x="200" y="194" text-anchor="middle">true / false</text>
+      </g>
+      <g>
+        <rect x="270" y="50" width="126" height="56" rx="10" style="stroke:var(--fga)"/><text class="t-title" x="333" y="84" text-anchor="middle">OpenFGA</text>
+        <rect x="270" y="135" width="126" height="56" rx="10" style="stroke:var(--cerbos)"/><text class="t-title" x="333" y="169" text-anchor="middle">Cerbos</text>
+        <rect x="270" y="220" width="126" height="56" rx="10"/><text class="t-title" x="333" y="243" text-anchor="middle">Any other</text><text class="t-title" x="333" y="264" text-anchor="middle">AuthZEN PDP</text>
+      </g>
+      <g>
+        <line x1="130" y1="58" x2="145" y2="163"/><line x1="130" y1="128" x2="145" y2="163"/><line x1="130" y1="198" x2="145" y2="163"/><line x1="130" y1="268" x2="145" y2="163"/>
+        <line x1="255" y1="163" x2="270" y2="78"/><line x1="255" y1="163" x2="270" y2="163"/><line x1="255" y1="163" x2="270" y2="248"/>
+      </g>
+    </svg>
+    <p class="sub" style="margin:8px 0 0">Swap a PDP on the right and the PEPs on the left do not change.</p>
+  </div>
+</section>
+
+<section aria-labelledby="dev-h">
+  <h2 id="dev-h">As a developer, what is still your job?</h2>
+  <p class="sub">AuthZEN standardises the question. It does not do the work around it. This is what stays with you:</p>
+  <div class="card dev">
+    <h3>Read the data and get the attributes right</h3>
+    <p>Decide which attributes each PDP needs, fetch them from a trusted source, and put them in the right place in the request. Send too little and the PDP cannot decide. Send something the caller could fake and the decision is worthless.</p>    <h3>Write and own the policies</h3>
+    <p>AuthZEN does not write policies. You still model relationships in OpenFGA and write policy files for Cerbos, test them, and review changes with the team that owns the rule.</p>
+    <h3>Learn each PDP's contract</h3>
+    <p>The shape is shared, but each PDP decides which fields it reads, what it stores, and how it handles missing data. In this demo, time went in <code>context</code> for OpenFGA and the country went in <code>subject.properties</code> for Cerbos. Read each engine's AuthZEN page and test with real requests.</p>
+    <h3>Map your app to AuthZEN</h3>
+    <p>Your app and each PDP describe the same request in different terms. Build one adapter. It maps your app's user, operation and object to a subject, action and resource. It also places each attribute where that PDP expects it. Your app code then stays the same when you change or add a PDP.</p>
+    <h3>Connect safely</h3>
+    <p>Your PEP calls each PDP over the network, so you decide how that connection is protected and how your PEP proves who it is. These are the usual ways:</p><ul class="bul"><li><strong>HTTPS (TLS), always.</strong> Without TLS, anyone on the network can read or change the question and the answer.</li><li><strong>An OAuth 2.0 access token.</strong> Your PEP gets a short-lived token and sends it in the <code>Authorization: Bearer</code> header. The AuthZEN spec recommends OAuth 2.0 for this.</li></ul>
+    <h3>Enforce, and fail closed</h3>
+    <p>A "yes" does nothing unless your code lets the action happen, and a "no" does nothing unless your code blocks it. Decide how to combine several PDPs (here: all must allow) and treat errors and timeouts as a no.</p>
+    <p>A "no" can come with a hint. The PDP may add a <code>context</code> to its answer, such as "needs MFA". Your PEP can then ask Anne for a second factor and send the question again. The hint's format is not standardised, and no hint never means yes.</p>
+    <h3>Logging and observability</h3>
+    <p>The decision is only true or false, and any reason a PDP adds is not standardised, so your own logs have to tell the story. Have the PEP and each PDP log their decisions, and send those logs to one place where you can search, alert and audit them.</p><p>Pass the same request ID (the <code>X-Request-ID</code> header) to every PDP, so one request can be followed across all of them.</p>
+  </div>
+</section>
+
+<section aria-labelledby="novalue-h">
+  <h2 id="novalue-h">When AuthZEN will not add value</h2>
+  <div class="card">
+    <ul class="list">
+      <li class="no">You have one PDP and will never change it. There is nothing to be portable between.</li>
+      <li class="no">Your rule is tiny and fixed, like "admins only". A simple check in your code is easier.</li>
+      <li class="no">You need every engine to explain why, or to tell you what to do next. The decision is always true or false. A PDP may add a <code>context</code> object for reasons or obligations, but what goes in it is not standardised, so don't depend on it across engines.</li>
+      <li class="no">You expect it to write the policies and data tables behind your authorization decisions. It does not.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <h2 id="run-h">Run it yourself</h2>
+  <p class="sub"><a href="#">GitHub repository (link coming soon)</a></p>
+</section>
+
+<footer>
+  <p>Learn more: <a href="https://openid.net/specs/authorization-api-1_0.html">AuthZEN Authorization API 1.0 (the spec)</a> · <a href="https://www.authzen-interop.net/docs/intro">AuthZEN interop</a> · <a href="https://github.com/openfga/authzen-interop">OpenFGA interop examples</a> · <a href="https://openfga.dev/docs/interacting/authzen">OpenFGA</a> · <a href="https://docs.cerbos.dev/cerbos/latest/api/#authzen">Cerbos</a></p>
+  <p style="font-size:.85rem;margin-top:10px">Built with help from <a href="https://claude.com/claude-code">Claude Code</a>.</p>
+</footer>
+</div>
+
+<dialog id="modal" aria-labelledby="m-title">
+  <article>
+    <header><h2 id="m-title"></h2><button class="close" id="m-close" type="button" aria-label="Close">×</button></header>
+    <div id="m-body"></div>
+  </article>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const svgNS = "http://www.w3.org/2000/svg";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/* placeholders (no real hosts or IDs) */
+const FGA_EP = "https://<openfga-host>/stores/<store-id>/access/v1/evaluation";
+const CERBOS_EP = "https://<cerbos-host>/access/v1/evaluation";
+const COUNTRY = { AR: "Argentina", US: "United States" };
+
+/* scenes */
+const SCENES = {
+  a: { label: "Anne, in Argentina", what: "The happy path. Anne is a gold member, the promotion is running and she is in Argentina. Both engines get the same AuthZEN request and both say yes.", user: "anne", country: "AR", coupon: "gold-welcome", now: "2026-12-02T12:00:00Z", tier: "gold", fga: true, cerbos: true },
+  b: { label: "Anne travels to the US", what: "Same Anne, same coupon, but now she is in the United States. Marketing's engine (OpenFGA) says yes and Compliance's engine (Cerbos) says no. Same request format, different answers.", user: "anne", country: "US", coupon: "gold-welcome", now: "2026-12-02T12:00:00Z", tier: "gold", fga: true, cerbos: false, whyCerbos: "Cerbos's rule only allows redemption from Argentina." },
+  c: { label: "Bob (silver) wants the gold coupon", what: "Bob is a silver member, but the coupon is for gold members. The first engine (OpenFGA) says no, so the app never needs to send the AuthZEN request to the second (Cerbos).", user: "bob", country: "AR", coupon: "gold-welcome", now: "2026-12-02T12:00:00Z", tier: "silver", fga: false, whyFga: "Bob is a silver member and this coupon is for gold members." },
+  d: { label: "The promotion has ended", what: "Anne is entitled, but the promotion ended on 31 Dec 2026 and the clock now says February 2027. This shows the current time travelling inside the AuthZEN request, in the optional context part.", user: "anne", country: "AR", coupon: "gold-welcome", now: "2027-02-01T12:00:00Z", tier: "gold", fga: false, whyFga: "The promotion ended on 31 Dec 2026, and the PEP's clock says February 2027." }
+};
+
+function buildSteps(s) {
+  const Name = s.user[0].toUpperCase() + s.user.slice(1), cn = COUNTRY[s.country];
+  const base = { subject: { type: "user", id: s.user }, action: { name: "redeem" }, resource: { type: "coupon", id: s.coupon } };
+  const steps = [];
+
+  steps.push({
+    short: "Request", title: "A request arrives",
+    caption: `${Name} asks the redemption service to redeem the ${s.coupon} coupon.`,
+    more: ["The redemption service plays the PEP role. It does not know the authorization rules. It only knows who to ask.", `${Name} has already logged in to the app. AuthZEN starts after that.`],
+    active: ["client", "pep"], phases: [[{ edge: "client-pep", dir: "fwd", label: `redeem ${s.coupon}`, kind: "req" }]],
+    panel: { title: "The business request (not AuthZEN yet)", json: { caller: s.user, wants: "redeem", coupon: s.coupon } }
+  });
+
+  steps.push({
+    short: "Attributes", title: "The PEP gathers attributes",
+    caption: `The PEP notes the attributes it knows: the user context, the country (${cn}) and the time.`,
+    more: ["Before asking, the PEP gathers attributes about this request. It gets them from places it can see, like the login token, the IP address, the user's profile and the current time. Some describe the user, some describe the situation. These attributes then go to the PDP, so it can make a decision."],
+    active: ["attrs", "pep"], phases: [[{ edge: "attrs-pep", dir: "fwd", label: `country: ${cn}`, kind: "fact" }]],
+    panel: { title: "Attributes the PEP collects", json: { user: s.user, country: s.country, current_time: s.now } }
+  });
+
+  steps.push({
+    short: "Discovery", title: "Discovery: where do I ask?",
+    caption: "The PEP asks each policy engine for the address of its AuthZEN endpoint.",
+    more: ["An <strong>AuthZEN endpoint</strong> is the web address where a PDP accepts the question \"Is this person authorized to do a specific action?\"", "Each PDP publishes its <strong>metadata</strong> at a standard address, much like OpenID Connect does. The PEP reads it to find the endpoint, listed as <code>access_evaluation_endpoint</code>. Both PDPs use the same format, so nothing is hard-coded. The demo repeats this lookup so you can see it. A real PEP does it once, at startup, and remembers the endpoint."],
+    active: ["pep", "fga", "cerbos"],
+    phases: [[{ edge: "pep-fga", dir: "fwd", label: "Where do I ask?", kind: "disc" }, { edge: "pep-cerbos", dir: "fwd", label: "Where do I ask?", kind: "disc" }],
+             [{ edge: "pep-fga", dir: "back", label: "Ask me here", kind: "disc" }, { edge: "pep-cerbos", dir: "back", label: "Ask me here", kind: "disc" }]],
+    panel: { title: "Two metadata responses (excerpt)", json: { "GET https://<openfga-host>/.well-known/authzen-configuration/<store-id>": { access_evaluation_endpoint: FGA_EP }, "GET https://<cerbos-host>/.well-known/authzen-configuration": { access_evaluation_endpoint: CERBOS_EP } } }
+  });
+
+  steps.push({
+    short: "Ask OpenFGA", title: "Ask the first engine (OpenFGA)",
+    caption: `The PEP asks: may ${Name} redeem this coupon?`,
+    more: ["This is the standard AuthZEN request. <code>subject</code>, <code>action</code> and <code>resource</code> are required. <code>context</code> is optional extra information about the situation.", "The only extra detail is the current time, sent in <code>context</code>."],
+    active: ["pep", "fga"], phases: [[{ edge: "pep-fga", dir: "fwd", label: `can ${s.user} redeem?`, kind: "req" }]],
+    panel: { title: "AuthZEN request to OpenFGA", http: `POST ${FGA_EP}`, json: { ...base, context: { current_time: s.now } }, hl: ["context", "current_time"] }
+  });
+
+  steps.push({
+    short: "OpenFGA answers", title: "OpenFGA answers",
+    caption: s.fga ? `Yes. ${Name} is a ${s.tier} member and the promotion is running.` : `No. ${s.whyFga}`,
+    more: ["OpenFGA checks the tuples it has stored, then replies with just true or false.", ...(s.fga ? [] : ["A \"no\" comes back as a normal success (HTTP 200) with <code>decision: false</code>. Because it is a no, the PEP stops here and does not bother Cerbos."])],
+    active: ["pep", "fga"], phases: [[{ edge: "pep-fga", dir: "back", label: `decision: ${s.fga}`, kind: s.fga ? "allow" : "deny" }]],
+    effects: { badge: { fga: s.fga ? "✓ allow" : "✗ deny" }, badgeClass: { fga: s.fga ? "allow" : "deny" }, dim: s.fga ? [] : ["cerbos"], badgeExtra: s.fga ? {} : { cerbos: ["not asked", "skip"] } },
+    panel: { title: "AuthZEN response from OpenFGA", json: { decision: s.fga } }
+  });
+
+  let denied = !s.fga ? "OpenFGA" : null;
+  if (s.fga) {
+    steps.push({
+      short: "Ask Cerbos", title: "Ask the second engine (Cerbos)",
+      caption: "Same request, with the country added.",
+      more: ["The PEP takes the request it already built and adds one thing: the country, in <code>subject.properties</code>. Cerbos keeps no data of its own, so the PEP sends the country with the request.", "Because the structure is the same, the PEP does not write a new request for each PDP. It only adds what that PDP needs. In this setup Cerbos ignores <code>current_time</code>. It only needs the country."],
+      active: ["pep", "cerbos"], phases: [[{ edge: "pep-cerbos", dir: "fwd", label: `can ${s.user} redeem?`, kind: "req" }]],
+      panel: { title: "AuthZEN request to Cerbos", http: `POST ${CERBOS_EP}`, json: { subject: { ...base.subject, properties: { country: s.country } }, action: base.action, resource: base.resource, context: { current_time: s.now } }, hl: ["properties", "country"] }
+    });
+    steps.push({
+      short: "Cerbos answers", title: "Cerbos answers",
+      caption: s.cerbos ? `Yes. ${cn} is allowed.` : `No. ${s.whyCerbos}`,
+      more: ["Two engines, owned by two teams, have each given an answer. Neither saw the other's data.", "It is the PEP, not either engine, that joins the answers together. Here, both must say yes."],
+      active: ["pep", "cerbos"], phases: [[{ edge: "pep-cerbos", dir: "back", label: `decision: ${s.cerbos}`, kind: s.cerbos ? "allow" : "deny" }]],
+      effects: { badge: { cerbos: s.cerbos ? "✓ allow" : "✗ deny" }, badgeClass: { cerbos: s.cerbos ? "allow" : "deny" } },
+      panel: { title: "AuthZEN response from Cerbos", json: { decision: s.cerbos } }
+    });
+    if (!s.cerbos) denied = "Cerbos";
+  }
+
+  const allow = !denied;
+  steps.push({
+    short: "Enforce", title: "The PEP enforces",
+    caption: allow ? "Both engines said yes, so the coupon is redeemed." : `${denied} said no, so the redemption is blocked.`,
+    more: [allow ? "Both PDPs answered through their AuthZEN endpoints with the same thing: <code>decision: true</code>. Because the answers look the same, the PEP can use one simple rule: every PDP must say yes." : `${denied} answered through its AuthZEN endpoint with <code>decision: false</code>. The PEP uses one simple rule: every PDP must say yes, so one no is enough to block.`, "AuthZEN only carries the answer. Letting the redemption go through, or blocking it, is the PEP's job."],
+    active: ["pep", "outcome"], phases: [[{ edge: "pep-outcome", dir: "fwd", label: allow ? "ALLOW" : "DENY", kind: allow ? "allow" : "deny" }]],
+    effects: { outcome: { text: allow ? "ALLOW" : "DENY", cls: allow ? "allow" : "deny" } },
+    panel: { title: "What the PEP does (outside AuthZEN)", json: allow ? { redeem: "proceed" } : { redeem: "blocked", deniedBy: denied } }
+  });
+  return steps;
+}
+
+/* state & helpers */
+const state = { scene: "a", steps: [], i: 0, token: 0, playing: false, speed: 0.5, busy: false, played: false };
+const packetsLayer = $("#packets");
+const edgeEl = id => $("#e-" + id);
+
+/* phone layout: same diagram, stacked top to bottom so the text stays readable (desktop is untouched) */
+const mobileMQ = matchMedia("(max-width: 640px)");
+const PHONE_MOVE = { client: [10, -195], attrs: [20, -20], pep: [-105, -15], fga: [-625, 350], cerbos: [-375, 10], outcome: [-105, 140] };
+const PHONE_EDGE = { "client-pep": [105, 110, 200, 200], "attrs-pep": [375, 100, 300, 200], "pep-fga": [200, 290, 125, 400], "pep-cerbos": [300, 290, 375, 400], "pep-outcome": [250, 290, 250, 550] };
+const DESK_EDGE = {};
+const demoSvg = $("#packets").ownerSVGElement;
+for (const k in PHONE_EDGE) { const l = edgeEl(k); DESK_EDGE[k] = ["x1", "y1", "x2", "y2"].map(a => l.getAttribute(a)); }
+function applyLayout() {
+  const m = mobileMQ.matches;
+  demoSvg.setAttribute("viewBox", m ? "0 0 500 650" : "5 30 870 470");
+  for (const k in PHONE_MOVE) $("#n-" + k).setAttribute("transform", m ? `translate(${PHONE_MOVE[k]})` : "");
+  for (const k in PHONE_EDGE) ["x1", "y1", "x2", "y2"].forEach((a, j) => edgeEl(k).setAttribute(a, (m ? PHONE_EDGE[k] : DESK_EDGE[k])[j]));
+  demoSvg.querySelectorAll("[data-m]").forEach(t => { t.dataset.d = t.dataset.d || t.textContent; t.textContent = m ? t.dataset.m : t.dataset.d; });
+}
+applyLayout(); mobileMQ.addEventListener("change", applyLayout);
+const edgeCoords = id => { const l = edgeEl(id); return { a: [+l.getAttribute("x1"), +l.getAttribute("y1")], b: [+l.getAttribute("x2"), +l.getAttribute("y2")] }; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+function movePacket(edge, dir, label, kind, token) {
+  return new Promise(resolve => {
+    const { a, b } = edgeCoords(edge);
+    const [from, to] = dir === "fwd" ? [a, b] : [b, a];
+    edgeEl(edge).classList.add("used");
+    if (reduce) { resolve(); return; }
+    const g = document.createElementNS(svgNS, "g");
+    g.setAttribute("class", "packet " + kind);
+    const w = label.length * 8.4 + 24;
+    const rect = document.createElementNS(svgNS, "rect");
+    rect.setAttribute("x", -w / 2); rect.setAttribute("y", -11); rect.setAttribute("width", w); rect.setAttribute("height", 22); rect.setAttribute("rx", 11);
+    const text = document.createElementNS(svgNS, "text");
+    text.setAttribute("y", 4); text.textContent = label;
+    g.append(rect, text); packetsLayer.append(g);
+    const dur = 1000 / state.speed, t0 = performance.now();
+    (function frame(now) {
+      if (token !== state.token) { g.remove(); resolve(); return; }
+      const p = Math.min(1, (now - t0) / dur), e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      g.setAttribute("transform", `translate(${from[0] + (to[0] - from[0]) * e},${from[1] + (to[1] - from[1]) * e})`);
+      if (p < 1) requestAnimationFrame(frame);
+      else setTimeout(() => { g.remove(); resolve(); }, 220 / state.speed);
+    })(t0);
+  });
+}
+
+function clearVisual() {
+  packetsLayer.replaceChildren();
+  $$(".edge").forEach(e => e.classList.remove("used"));
+  $$(".node").forEach(n => n.classList.remove("active", "dim", "allow", "deny"));
+  ["fga", "cerbos"].forEach(k => setBadge(k, "", ""));
+  setBadge("outcome", "waiting…", "skip");
+}
+function setBadge(key, text, cls) { const t = $("#b-" + key); t.textContent = text; t.setAttribute("class", "badge " + (cls || "")); }
+
+function applyEffects(step) {
+  step.phases.flat().forEach(m => edgeEl(m.edge).classList.add("used"));
+  const f = step.effects; if (!f) return;
+  if (f.badge) for (const k in f.badge) setBadge(k, f.badge[k], f.badgeClass[k]);
+  if (f.dim) f.dim.forEach(id => $("#n-" + id).classList.add("dim"));
+  if (f.badgeExtra) for (const k in f.badgeExtra) setBadge(k, f.badgeExtra[k][0], f.badgeExtra[k][1]);
+  if (f.outcome) { setBadge("outcome", f.outcome.text, f.outcome.cls); $("#n-outcome").classList.add(f.outcome.cls); }
+}
+
+function jsonHtml(obj, hl = []) {
+  return esc(JSON.stringify(obj, null, 2)).split("\n").map(line => {
+    let h = line.replace(/("[^"]*")(\s*:)/g, '<span class="k">$1</span>$2')
+                .replace(/(:\s*)("[^"]*")/g, '$1<span class="s">$2</span>')
+                .replace(/\b(true|false)\b/g, '<span class="b">$1</span>');
+    return hl.some(k => line.includes('"' + k + '"')) ? `<span class="hl">${h}</span>` : h;
+  }).join("\n");
+}
+
+function renderPanel(step, i) {
+  $("#p-step").textContent = `Step ${i + 1} of ${state.steps.length}: ${step.title}`;
+  $("#p-caption").textContent = step.caption;
+  $("#p-more").innerHTML = step.more.map(p => p.startsWith("<ul") ? p : `<p>${p}</p>`).join("");
+  $("#p-title").textContent = step.panel.title;
+  const http = $("#p-http"); http.hidden = !step.panel.http; http.textContent = step.panel.http || "";
+  $("#p-json").innerHTML = jsonHtml(step.panel.json, step.panel.hl);
+  $$("#chips .chip").forEach((c, k) => { c.classList.toggle("current", k === i); k === i ? c.setAttribute("aria-current", "step") : c.removeAttribute("aria-current"); });
+}
+
+function updateButtons() {
+  $("#back").disabled = state.i === 0;
+  $("#next").disabled = state.i === state.steps.length - 1;
+  $("#play").textContent = state.playing ? "⏸ Pause" : (state.i === state.steps.length - 1 ? "↺ Replay" : "▶ Play");
+}
+
+async function goTo(i, animate = true) {
+  const token = ++state.token;
+  state.i = i; state.busy = true; state.played = false; clearVisual();
+  for (let k = 0; k < i; k++) applyEffects(state.steps[k]);
+  const step = state.steps[i];
+  renderPanel(step, i);
+  step.active.forEach(id => $("#n-" + id).classList.add("active"));
+  updateButtons();
+  if (animate && !reduce) {
+    for (const phase of step.phases) {
+      await Promise.all(phase.map(m => movePacket(m.edge, m.dir, m.label, m.kind, token)));
+      if (token !== state.token) return;
+    }
+  }
+  applyEffects(step);
+  state.busy = false; state.played = animate;  // this step has now fully played (if it was animated)
+  if (state.playing && i < state.steps.length - 1) {
+    await wait(1500 / state.speed);
+    if (token === state.token && state.playing) goTo(i + 1);
+  } else if (i === state.steps.length - 1 && token === state.token) { state.playing = false; updateButtons(); }
+}
+
+function loadScene(key, autoplay) {
+  state.token++;  // stop whatever the old use case was still doing
+  state.scene = key; state.steps = buildSteps(SCENES[key]); state.playing = false;
+  $$("#scenes .scene").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.key === key)));
+  $("#what").textContent = SCENES[key].what;
+  renderChips();
+  goTo(0, false);
+  if (autoplay && !reduce) { state.playing = true; goTo(0, true); }
+  updateButtons();  // always match the button to the real state
+}
+
+function renderChips() {
+  const box = $("#chips"); box.replaceChildren();
+  state.steps.forEach((s, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+    b.setAttribute("aria-label", `Step ${i + 1}: ${s.short}`);
+    b.innerHTML = `<span class="num" aria-hidden="true">${i + 1}</span><span class="lbl">${s.short}</span>`;
+    b.addEventListener("click", () => { state.playing = false; goTo(i, true); });
+    box.append(b);
+  });
+}
+
+/* controls */
+Object.entries(SCENES).forEach(([key, s]) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "scene"; b.dataset.key = key; b.textContent = s.label; b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => loadScene(key, false)); $("#scenes").append(b);
+});
+$("#play").addEventListener("click", () => {
+  if (state.playing) { state.playing = false; updateButtons(); return; }
+  state.playing = true;
+  if (state.i === state.steps.length - 1 && state.played) goTo(0, true);   // finished: replay from the start
+  else if (state.busy) updateButtons();                                    // paused mid-step: let it finish, then carry on
+  else if (state.played) goTo(state.i + 1, true);                          // step already shown: go to the next one
+  else goTo(state.i, true);                                                // step not played yet: play it
+});
+$("#next").addEventListener("click", () => { state.playing = false; goTo(Math.min(state.i + 1, state.steps.length - 1), true); });
+$("#back").addEventListener("click", () => { state.playing = false; goTo(Math.max(state.i - 1, 0), false); });
+$("#restart").addEventListener("click", () => { state.playing = true; goTo(0, true); });
+$("#speed").addEventListener("change", e => { state.speed = +e.target.value; });
+
+/* modal (diagram "+" buttons) */
+const MODALS = {
+  client: { title: "The caller", html: `<p>Whoever is asking: a person in a browser, a mobile app, a backend job, or an <strong>AI agent acting for a user</strong>.</p><p>Before authorization comes <em>authentication</em>: the caller proves who they are, for example through SAML or OpenID Connect. That identity becomes the <code>subject</code> in the AuthZEN request.</p><p>AuthZEN decides what a subject may do. It does not log anyone in.</p>` },
+  attrs: { title: "Where do the facts come from?", html: `<p>A decision needs facts about the user and the situation. Someone has to supply them, and the engine can only trust what it is given.</p><ul><li><strong>Token claims</strong>, from the identity provider (country, department, groups)</li><li><strong>The request itself</strong>: IP location at an edge service, device, time</li><li><strong>Business systems</strong>: a directory, HR or customer record</li><li><strong>The engine's own data</strong>, like the tiers stored in OpenFGA</li></ul><p>See "If you are the identity analyst" below for the trade-offs.</p><p><strong>Careful:</strong> a value typed in by the caller can be faked. Take facts from a source you trust.</p>` },
+  pep: { title: "The PEP: Policy Enforcement Point", html: `<p>The PEP stands in front of the thing being protected. It <strong>asks</strong> and then <strong>enforces</strong>. It never decides.</p><ul><li>Collects the facts it can know (time, origin, token)</li><li>Sends the AuthZEN request to each PDP</li><li>Combines the answers (here: all must allow)</li><li>Acts on the result, and <strong>fails closed</strong> if a PDP is unreachable</li></ul><p>Because it holds no rules, changing a rule does not mean changing the PEP. See "Same pattern, different places" for where a PEP can live.</p>` },
+  fga: { title: "PDP 1: OpenFGA", html: `<p>A <strong>relationship-based</strong> engine. It <em>stores</em> facts as relationships: "anne is a gold member", "gold members can redeem this coupon, between these dates".</p><ul><li><strong>It remembers:</strong> data lives in OpenFGA (Postgres here), so the PEP does not have to send it.</li><li><strong>Conditions:</strong> the promotion window is a condition. The current time arrives in the AuthZEN <code>context</code>.</li><li><strong>AuthZEN:</strong> experimental in the version used here. The store ID is part of the URL.</li></ul><p>In our story, Marketing owns these rules.</p>` },
+  cerbos: { title: "PDP 2: Cerbos", html: `<p>A <strong>policy engine</strong>. Rules are written as policy files. Here: <em>a coupon may be redeemed only if the country is AR (Argentina)</em>.</p><ul><li><strong>It remembers nothing:</strong> no users or resources are stored. The facts arrive with each request, which is why the PEP adds the country.</li><li><strong>AuthZEN:</strong> Cerbos calls its support partial. Attributes go in <code>subject.properties</code>. Only <code>cerbos.*</code> keys in <code>context</code> are used.</li></ul><p>In our story, Compliance owns this rule.</p>` },
+  outcome: { title: "Enforcement", html: `<p>The engines return true or false. The PEP <strong>acts</strong> on it: lets the redemption through, or blocks it.</p><p>This step is outside the AuthZEN specification, which ends at the decision. A well-built PEP also decides what to do on errors. The safe default is to say no.</p>` }
+};
+const dlg = $("#modal");
+let lastTrigger = null;
+function openModal(key, trigger) {
+  const m = MODALS[key]; if (!m) return;
+  $("#m-title").textContent = m.title; $("#m-body").innerHTML = m.html;
+  lastTrigger = trigger; dlg.showModal(); $("#m-close").focus();
+}
+$$(".plus").forEach(g => {
+  g.addEventListener("click", () => openModal(g.dataset.modal, g));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openModal(g.dataset.modal, g); } });
+});
+$("#m-close").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener("close", () => { if (lastTrigger && lastTrigger.focus) lastTrigger.focus(); });
+
+
+
+loadScene("a", true);
+})();
+</script>
+</body>
+</html>

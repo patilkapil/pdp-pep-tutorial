@@ -1,0 +1,9 @@
+services:
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:latest
+    command: ["server", "--set=storage.driver=disk", "--set=storage.disk.directory=/policies"]
+    volumes:
+      - ./policies:/policies:ro
+    ports:
+      - "127.0.0.1:3592:3592"   # HTTP API (includes the AuthZEN endpoints)
+      - "127.0.0.1:3593:3593"   # gRPC

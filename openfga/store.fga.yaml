@@ -1,0 +1,58 @@
+name: coupon-demo
+model_file: ./model.fga
+tuple_file: ./tuples.yaml
+
+tests:
+  - name: tier-based coupon redemption during the promotion
+    check:
+      - user: user:anne
+        object: coupon:gold-welcome
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: true
+      - user: user:anne
+        object: coupon:silver-welcome
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: false
+      - user: user:bob
+        object: coupon:silver-welcome
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: true
+      - user: user:bob
+        object: coupon:gold-welcome
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: false
+      - user: user:carol
+        object: coupon:platinum-vip
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: true
+      - user: user:carol
+        object: coupon:gold-welcome
+        context:
+          current_time: "2026-12-02T12:00:00Z"
+        assertions:
+          redeem: false
+
+  - name: nobody can redeem after the promotion ends
+    check:
+      - user: user:anne
+        object: coupon:gold-welcome
+        context:
+          current_time: "2027-02-01T12:00:00Z"
+        assertions:
+          redeem: false
+      - user: user:carol
+        object: coupon:platinum-vip
+        context:
+          current_time: "2027-02-01T12:00:00Z"
+        assertions:
+          redeem: false
